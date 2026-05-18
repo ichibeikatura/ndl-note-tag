@@ -17,15 +17,27 @@
 ;;; 内部関数: 検出
 
 (defun ndl-note-tag--find-url-line ()
-  "カーソル位置から前方向に NDL URL 行を探し、その行の先頭位置を返す。
-見つからなければ nil を返す。"
+  "カーソル位置のブロックの NDL URL 行を探し、その行の先頭位置を返す。
+見つからなければ nil を返す。
+書誌行・タグ行にカーソルがある場合 URL は直後にあるため前方を先に探し、
+見つからなければバッファ先頭方向に後方検索する。"
   (save-excursion
-    (let ((start (point)))
-      ;; 現在行も含めて後方検索
-      (goto-char start)
-      (end-of-line)
-      (when (re-search-backward "^https://dl\\.ndl\\.go\\.jp" nil t)
-        (point)))))
+    ;; 書誌行・タグ行対応: 現在行から2行以内を前方検索
+    (let ((fwd (save-excursion
+                 (beginning-of-line)
+                 (let (found)
+                   (dotimes (_ 3)
+                     (unless found
+                       (when (looking-at "^https://dl\\.ndl\\.go\\.jp")
+                         (setq found (point)))
+                       (forward-line 1)))
+                   found))))
+      (or fwd
+          ;; ノートエントリ行等: バッファ先頭方向に後方検索
+          (progn
+            (end-of-line)
+            (when (re-search-backward "^https://dl\\.ndl\\.go\\.jp" nil t)
+              (point)))))))
 
 (defun ndl-note-tag--biblio-and-tag-lines (url-pos)
   "URL行位置 URL-POS を受け取り (BIBLIO-POS . TAG-POS) を返す。
