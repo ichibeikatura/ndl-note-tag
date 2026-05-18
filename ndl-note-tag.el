@@ -1,7 +1,7 @@
 ;;; ndl-note-tag.el --- NDLデジタルコレクション研究ノートへのタグ挿入 -*- lexical-binding: t -*-
 
 ;; Author: mck
-;; Version: 0.1.0
+;; Version: 0.2.0
 ;; Package-Requires: ((emacs "27.1"))
 ;; Keywords: convenience, wp
 ;; URL: https://github.com/mck/ndl-note-tag
@@ -9,7 +9,10 @@
 ;;; Commentary:
 
 ;; NDLデジタルコレクションを元にした研究ノートの書誌行にタグを付与する。
-;; 提供するコマンドは `ndl-note-tag-insert' のみ。
+;; 提供するコマンド:
+;;   `ndl-note-tag-insert'  タグを挿入
+;;   `ndl-note-tag-list'    タグを使用回数順に一覧表示
+;;   `ndl-note-tag-rename'  タグを一括置換
 ;; 推奨キーバインド: (keymap-global-set "C-M-]" #'ndl-note-tag-insert)
 
 ;;; Code:
@@ -74,9 +77,9 @@ BIBLIO-POS はその行の先頭位置、TAG-POS はその行の先頭位置。"
 
 ;;; 内部関数: 補完候補取得
 
-(defun ndl-note-tag--collect-tags ()
-  "バッファ内の全タグ行からタグを収集し、重複を排除したリストを返す。"
-  (let ((tags '()))
+(defun ndl-note-tag--collect-tags-with-counts ()
+  "バッファ内の全タグを収集し、使用回数の多い順に並べた ((TAG . COUNT) ...) を返す。"
+  (let ((counts (make-hash-table :test 'equal)))
     (save-excursion
       (goto-char (point-min))
       (while (re-search-forward "^https://dl\\.ndl\\.go\\.jp" nil t)
@@ -88,10 +91,16 @@ BIBLIO-POS はその行の先頭位置、TAG-POS はその行の先頭位置。"
             (when (string-match "\\`:[^\n]*:\\'" line-text)
               (dolist (tag (split-string line-text ":" t))
                 (unless (string-blank-p tag)
-                  (push tag tags)))))
+                  (puthash tag (1+ (gethash tag counts 0)) counts)))))
           (goto-char url-pos)
           (forward-line 1))))
-    (delete-dups (nreverse tags))))
+    (let ((result '()))
+      (maphash (lambda (tag count) (push (cons tag count) result)) counts)
+      (sort result (lambda (a b) (> (cdr a) (cdr b)))))))
+
+(defun ndl-note-tag--collect-tags ()
+  "バッファ内の全タグ行からタグを収集し、重複を排除したリストを返す。"
+  (mapcar #'car (ndl-note-tag--collect-tags-with-counts)))
 
 ;;; 内部関数: 挿入操作
 
@@ -120,6 +129,54 @@ C-g キャンセル時は何もしない。"
   (insert ":")
   (backward-char 1))
 
+;;; 内部関数: リネーム操作
+
+(defun ndl-note-tag--replace-tag (old new)
+  "バッファ内の全タグ行で OLD を NEW に置換する。"
+  (save-excursion
+    (goto-char (point-min))
+    (while (re-search-forward "^https://dl\\.ndl\\.go\\.jp" nil t)
+      (save-excursion
+        (forward-line -1)
+        (let* ((beg  (line-beginning-position))
+               (end  (line-end-position))
+               (line (buffer-substring-no-properties beg end)))
+          (when (string-match "\\`:[^\n]*:\\'" line)
+            (let* ((tags     (split-string line ":" t))
+                   (new-line (concat ":" (mapconcat
+                                          (lambda (tag)
+                                            (if (string-equal tag old) new tag))
+                                          tags ":")
+                                     ":")))
+              (unless (string-equal line new-line)
+                (delete-region beg end)
+                (insert new-line)))))))))
+
+;;; 内部関数: リストバッファ操作
+
+(defun ndl-note-tag--tag-at-list-point ()
+  "リストバッファの現在行からタグ名を返す。タグ行でなければ nil。"
+  (let ((line (buffer-substring-no-properties
+               (line-beginning-position) (line-end-position))))
+    (when (string-match "\\`\\(.+\\) ([0-9]+)\\'" line)
+      (match-string 1 line))))
+
+;;; リストバッファ用モード
+
+(defvar ndl-note-tag-list-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "r") #'ndl-note-tag-list-rename-at-point)
+    (define-key map (kbd "g") #'ndl-note-tag-list-refresh)
+    (define-key map (kbd "q") #'quit-window)
+    map)
+  "`*ndl-tags*' バッファのキーマップ。")
+
+(define-derived-mode ndl-note-tag-list-mode special-mode "NDL-Tags"
+  "ndl-note-tag の一覧表示モード。")
+
+(defvar-local ndl-note-tag--source-buffer nil
+  "`*ndl-tags*' バッファが参照する元バッファ。")
+
 ;;; 公開コマンド
 
 ;;;###autoload
@@ -144,6 +201,71 @@ C-g キャンセル時は何もしない。"
             (ndl-note-tag--append-empty-slot tag-pos)
           ;; 状態A
           (ndl-note-tag--insert-empty-tag-line biblio-pos))))))
+
+;;;###autoload
+(defun ndl-note-tag-list ()
+  "現在バッファのタグを使用回数順に `*ndl-tags*' バッファに一覧表示する。"
+  (interactive)
+  (let ((source (current-buffer))
+        (counts (ndl-note-tag--collect-tags-with-counts)))
+    (with-current-buffer (get-buffer-create "*ndl-tags*")
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert "g: 更新  r: リネーム  q: 閉じる\n\n")
+        (if counts
+            (dolist (pair counts)
+              (insert (format "%s (%d)\n" (car pair) (cdr pair))))
+          (insert "(タグなし)\n")))
+      (ndl-note-tag-list-mode)
+      (setq ndl-note-tag--source-buffer source)
+      (goto-char (point-min))
+      (forward-line 2))
+    (pop-to-buffer "*ndl-tags*")))
+
+;;;###autoload
+(defun ndl-note-tag-rename (&optional old-tag)
+  "現在バッファのタグを別のタグに一括置換する。
+OLD-TAG が指定された場合は置換前タグの選択をスキップする。"
+  (interactive)
+  (let* ((tag-counts (ndl-note-tag--collect-tags-with-counts))
+         (all-tags   (mapcar #'car tag-counts)))
+    (when (null all-tags)
+      (user-error "バッファ内にタグが存在しません"))
+    (let* ((old   (or old-tag
+                      (completing-read "置換前のタグ: " all-tags nil t)))
+           (new   (completing-read (format "「%s」の置換先: " old) all-tags nil nil old))
+           (count (or (cdr (assoc old tag-counts)) 0)))
+      (when (string-equal old new)
+        (user-error "置換前後のタグが同じです"))
+      (when (zerop count)
+        (user-error "タグ「%s」はバッファ内に存在しません" old))
+      (if (yes-or-no-p (format "%d箇所書き換えますが続行しますか? " count))
+          (progn
+            (ndl-note-tag--replace-tag old new)
+            (message "「%s」→「%s」に %d箇所置換しました。" old new count))
+        (message "キャンセルしました。")))))
+
+(defun ndl-note-tag-list-rename-at-point ()
+  "リストバッファのカーソル行のタグを `ndl-note-tag-rename' で置換する。"
+  (interactive)
+  (let ((tag (ndl-note-tag--tag-at-list-point)))
+    (unless tag
+      (user-error "タグ行にカーソルを置いてください"))
+    (let ((source ndl-note-tag--source-buffer))
+      (unless (buffer-live-p source)
+        (user-error "元バッファが存在しません"))
+      (with-current-buffer source
+        (ndl-note-tag-rename tag))
+      (ndl-note-tag-list-refresh))))
+
+(defun ndl-note-tag-list-refresh ()
+  "タグ一覧バッファを元バッファの現在の内容で更新する。"
+  (interactive)
+  (let ((source ndl-note-tag--source-buffer))
+    (unless (buffer-live-p source)
+      (user-error "元バッファが存在しません"))
+    (with-current-buffer source
+      (ndl-note-tag-list))))
 
 (provide 'ndl-note-tag)
 ;;; ndl-note-tag.el ends here
