@@ -161,13 +161,73 @@ https://...
 13. 置換前後が同じタグ → `user-error`
 14. `n` でキャンセル → バッファに変更が入らないこと
 
+## フェーズ3: タグ絞り込み機能
+
+`*ndl-tags*` バッファでタグをマークし、AND 条件で絞り込んだ書誌一覧を `*ndl-tag-results*` バッファに Markdown 形式で出力する。
+
+### マーク機能 (`*ndl-tags*` バッファ拡張)
+
+- 行フォーマット変更: `[* ] TAG (COUNT)` (先頭が `*` または ` ` の 1 文字 + スペース)
+- キーバインド追加: `m` = マーク・次行へ、`u` = 解除・次行へ、`RET` = 絞り込み実行、`n` = 次行、`p` = 前行
+- バッファローカル変数 `ndl-note-tag--marked-tags` にマーク済みタグ名リストを保持
+- `g` 更新時: 消滅したタグのマークを破棄し、残存タグのマークは維持
+- `r` リネーム時: リネーム前タグがマーク済みならリネーム後タグにマークを引き継ぐ
+- `ndl-note-tag-rename` は成功時に置換後タグ名を返すよう変更 (キャンセル時 nil)
+
+### 絞り込み実行 (`RET`)
+
+- マーク0個で `RET` → `user-error "タグが選択されていません"`
+- AND 条件: マーク済み全タグを持つ書誌のみ抽出 (出現順)
+- 0 件でも `*ndl-tag-results*` を開き「該当するエントリがありません」を表示
+
+### `*ndl-tag-results*` バッファ
+
+- `ndl-note-tag-results-mode` (`text-mode` 派生) を適用 — read-only にしない
+- キーバインド: `q` = `quit-window`
+- 冒頭ヘッダ: `# タグ絞り込み: TAG1, TAG2 (N件)`
+- 各書誌エントリ形式:
+  ```
+  ## 書誌行テキスト
+
+  :タグ行:
+
+  <URL>
+
+  タイムスタンプ行
+  ページ参照行
+  本文
+  ```
+- エントリ間は空行 2 つで区切る
+
+### 新規内部関数
+
+- `ndl-note-tag--entry-tags (url-pos)`: 指定 URL 行の書誌タグリストを返す
+- `ndl-note-tag--collect-entries-with-tags (tag-list)`: AND 条件に合う URL 行位置リストを返す
+- `ndl-note-tag--format-entry-as-markdown (url-pos)`: 1 書誌を Markdown 文字列に整形
+- `ndl-note-tag--render-results-buffer (tag-list url-positions source-buf)`: 結果バッファを描画
+- `ndl-note-tag--redraw-current-line-mark (marked)`: リスト行の先頭文字を書き換え
+
+### 動作確認シナリオ (フェーズ3追加分)
+
+15. `ndl-note-tag-list` 実行 → 行頭に ` ` (スペース) が付いた形式で表示されること
+16. `m` を数回押して複数タグをマーク → 行頭に `*` が付き、カーソルが進むこと
+17. `u` でマーク解除 → `*` が消えること
+18. マーク状態で `RET` → `*ndl-tag-results*` が開き AND 条件に合う書誌が Markdown 形式で表示されること
+19. 該当 0 件で `RET` → 「該当するエントリがありません」と表示されること
+20. マーク 0 個で `RET` → `user-error "タグが選択されていません"` が出ること
+21. マーク状態で `g` → マークが維持されること
+22. マーク状態で `r` でリネーム → リネーム後タグにマークが引き継がれること
+23. `*ndl-tag-results*` で `q` → バッファが閉じること
+24. `*ndl-tag-results*` で `mark-whole-buffer` + `kill-ring-save` → Markdown 全体がコピーできること
+
 ## 未実装 (今後のフェーズ)
 
 - タグ削除コマンド
 - 重複タグ防止 (同じタグを既に持つ書誌行への重複追加検出)
 - タグ正規化や揺れ警告
 - 永続辞書ファイル
-- 絞り込み検索 / ジャンプコマンド
+- 結果バッファから元バッファへのジャンプコマンド
+- OR / NOT クエリ
 - minor-mode 化
 - カスタマイズ変数 (`defcustom`)
 - SKK 等の入力メソッドとの自動連携
