@@ -136,10 +136,11 @@ https://...
 
 `*ndl-tags*` バッファにタグを使用回数の多い順で一覧表示する。
 
-- バッファ形式: `TAG (COUNT)` を1行ずつ、先頭にキー案内行
+- バッファ形式: `[* ] TAG (COUNT)` を1行ずつ (先頭 1 文字はマーク列、フェーズ3で追加)、先頭にキー案内行
 - `ndl-note-tag-list-mode` (`special-mode` 派生) を適用
 - バッファローカル変数 `ndl-note-tag--source-buffer` に元バッファを保持
-- キーバインド: `r` = `ndl-note-tag-list-rename-at-point`、`g` = `ndl-note-tag-list-refresh`、`q` = `quit-window`
+- バッファローカル変数 `ndl-note-tag--marked-tags` にマーク状態を保持 (フェーズ3で追加)
+- キーバインド: `r` = リネーム、`g` = 更新、`m` = マーク、`u` = 解除、`RET` = 絞り込み、`n`/`p` = 移動、`q` = 閉じる
 
 ### ndl-note-tag-rename
 
