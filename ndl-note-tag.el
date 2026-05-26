@@ -197,7 +197,21 @@
                    (notes-end   (save-excursion
                                   (if (re-search-forward
                                        "^https://dl\\.ndl\\.go\\.jp" nil t)
-                                      (line-beginning-position)
+                                      ;; 次URL行の直前は tag行 or 書誌行。
+                                      ;; tag行ならさらに1行上が書誌行。
+                                      ;; 書誌行の先頭を終端とすることで
+                                      ;; 次エントリが notes に混入するのを防ぐ。
+                                      (progn
+                                        (goto-char (line-beginning-position))
+                                        (forward-line -1)
+                                        (let ((prev-line
+                                               (buffer-substring-no-properties
+                                                (line-beginning-position)
+                                                (line-end-position))))
+                                          (when (string-match
+                                                 "\\`:[^\n]*:\\'" prev-line)
+                                            (forward-line -1)))
+                                        (line-beginning-position))
                                     (point-max))))
                    (notes-text  (string-trim-right
                                  (buffer-substring-no-properties
