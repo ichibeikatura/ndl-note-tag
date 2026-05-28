@@ -196,9 +196,9 @@
             (let* ((notes-start (point))
                    (notes-end   (save-excursion
                                   (if (re-search-forward
-                                       "^https://dl\\.ndl\\.go\\.jp" nil t)
-                                      ;; 次URL行の直前は tag行 or 書誌行。
-                                      ;; tag行ならさらに1行上が書誌行。
+                                       "^https://" nil t)
+                                      ;; 次URL行 (NDL・非NDL問わず) の直前は
+                                      ;; tag行 or 書誌行。tag行ならさらに1行上が書誌行。
                                       ;; 書誌行の先頭を終端とすることで
                                       ;; 次エントリが notes に混入するのを防ぐ。
                                       (progn
