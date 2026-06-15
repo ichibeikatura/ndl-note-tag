@@ -1,7 +1,7 @@
 ;;; ndl-note-tag.el --- NDLデジタルコレクション研究ノートへのタグ挿入 -*- lexical-binding: t -*-
 
 ;; Author: mck
-;; Version: 0.3.0
+;; Version: 0.4.0
 ;; Package-Requires: ((emacs "27.1"))
 ;; Keywords: convenience, wp
 ;; URL: https://github.com/mck/ndl-note-tag
@@ -18,6 +18,14 @@
 ;;; Code:
 
 (require 'seq)
+
+;;; バッファローカル変数
+
+(defvar-local ndl-note-tag--source-buffer nil
+  "`*ndl-tags*' バッファが参照する元バッファ。")
+
+(defvar-local ndl-note-tag--marked-tags nil
+  "マークされたタグ名のリスト。")
 
 ;;; 内部関数: 検出
 
@@ -175,53 +183,63 @@
     (nreverse result)))
 
 (defun ndl-note-tag--format-entry-as-markdown (url-pos)
-  "URL-POS の URL 行を持つ書誌エントリを Markdown 文字列として返す。
+  "URL-POS の URL 行を持つ書誌エントリを Markdown 引用形式の文字列として返す。
+本文 (タイムスタンプ行・空行を除く) を blockquote 化し、各行末をスペース2個で
+ハード改行する。引用の最終行に「末尾の西暦4桁を除いた書誌行 + (URL)」を置く。
+見出し・タグ行・単独 URL 行・タイムスタンプ行は出力しない。
 現在バッファを対象とする。"
   (save-excursion
     (let* ((positions  (ndl-note-tag--biblio-and-tag-lines url-pos))
-           (biblio-pos (car positions))
-           (tag-pos    (cdr positions)))
+           (biblio-pos (car positions)))
       (goto-char biblio-pos)
-      (let ((biblio-text (buffer-substring-no-properties
-                          (line-beginning-position) (line-end-position))))
-        (let ((tag-text (when tag-pos
-                          (save-excursion
-                            (goto-char tag-pos)
-                            (buffer-substring-no-properties
-                             (line-beginning-position) (line-end-position))))))
-          (goto-char url-pos)
-          (let ((url-text (buffer-substring-no-properties
-                           (line-beginning-position) (line-end-position))))
-            (forward-line 1)
-            (let* ((notes-start (point))
-                   (notes-end   (save-excursion
-                                  (if (re-search-forward
-                                       "^https://" nil t)
-                                      ;; 次URL行 (NDL・非NDL問わず) の直前は
-                                      ;; tag行 or 書誌行。tag行ならさらに1行上が書誌行。
-                                      ;; 書誌行の先頭を終端とすることで
-                                      ;; 次エントリが notes に混入するのを防ぐ。
-                                      (progn
-                                        (goto-char (line-beginning-position))
-                                        (forward-line -1)
-                                        (let ((prev-line
-                                               (buffer-substring-no-properties
-                                                (line-beginning-position)
-                                                (line-end-position))))
-                                          (when (string-match
-                                                 "\\`:[^\n]*:\\'" prev-line)
-                                            (forward-line -1)))
-                                        (line-beginning-position))
-                                    (point-max))))
-                   (notes-text  (string-trim-right
-                                 (buffer-substring-no-properties
-                                  notes-start notes-end))))
-              (concat
-               (format "## %s" biblio-text)
-               (when tag-text (format "\n\n%s" tag-text))
-               (format "\n\n<%s>" url-text)
-               (unless (string-empty-p notes-text)
-                 (format "\n\n%s" notes-text))))))))))
+      (let* ((biblio-text (buffer-substring-no-properties
+                           (line-beginning-position) (line-end-position)))
+             ;; 末尾の西暦4桁 (前後の空白含む) を取り除く
+             (biblio-trim (string-trim-right
+                           (replace-regexp-in-string
+                            "[ \t]*[0-9]\\{4\\}[ \t]*\\'" "" biblio-text))))
+        (goto-char url-pos)
+        (let ((url-text (buffer-substring-no-properties
+                         (line-beginning-position) (line-end-position))))
+          (forward-line 1)
+          (let* ((notes-start (point))
+                 (notes-end   (save-excursion
+                                (if (re-search-forward
+                                     "^https://" nil t)
+                                    ;; 次URL行 (NDL・非NDL問わず) の直前は
+                                    ;; tag行 or 書誌行。tag行ならさらに1行上が書誌行。
+                                    ;; 書誌行の先頭を終端とすることで
+                                    ;; 次エントリが notes に混入するのを防ぐ。
+                                    (progn
+                                      (goto-char (line-beginning-position))
+                                      (forward-line -1)
+                                      (let ((prev-line
+                                             (buffer-substring-no-properties
+                                              (line-beginning-position)
+                                              (line-end-position))))
+                                        (when (string-match
+                                               "\\`:[^\n]*:\\'" prev-line)
+                                          (forward-line -1)))
+                                      (line-beginning-position))
+                                  (point-max))))
+                 (notes-text  (buffer-substring-no-properties
+                               notes-start notes-end))
+                 ;; タイムスタンプ行 (YYYY-MM-DD HH:MM:SS:) と空行を除外
+                 (note-lines  (seq-filter
+                               (lambda (l)
+                                 (and (not (string-blank-p l))
+                                      (not (string-match-p
+                                            "\\`[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\} [0-9]\\{2\\}:[0-9]\\{2\\}:[0-9]\\{2\\}:"
+                                            l))))
+                               (split-string notes-text "\n")))
+                 ;; 本文各行は引用内ハード改行のため行末にスペース2個
+                 (quoted      (mapconcat (lambda (l) (concat ">" l "  "))
+                                         note-lines "\n"))
+                 ;; 引用の最終行 (出典) はハード改行不要
+                 (biblio-line (format ">%s(%s)" biblio-trim url-text)))
+            (if (string-empty-p quoted)
+                biblio-line
+              (concat quoted "\n" biblio-line))))))))
 
 ;;; 内部関数: 結果バッファ描画
 
@@ -264,13 +282,15 @@
       (delete-char 1)
       (insert (if marked "*" " ")))))
 
-;;; バッファローカル変数
-
-(defvar-local ndl-note-tag--source-buffer nil
-  "`*ndl-tags*' バッファが参照する元バッファ。")
-
-(defvar-local ndl-note-tag--marked-tags nil
-  "マークされたタグ名のリスト。")
+(defun ndl-note-tag--clear-all-marks ()
+  "リストバッファの全マークを解除し、表示も ` ' に更新する。"
+  (setq ndl-note-tag--marked-tags nil)
+  (save-excursion
+    (goto-char (point-min))
+    (while (not (eobp))
+      (when (ndl-note-tag--tag-at-list-point)
+        (ndl-note-tag--redraw-current-line-mark nil))
+      (forward-line 1))))
 
 ;;; 結果バッファ用モード
 
@@ -317,6 +337,8 @@
       (user-error "元バッファが存在しません"))
     (let ((entries (with-current-buffer source
                      (ndl-note-tag--collect-entries-with-tags tags))))
+      ;; 絞り込み実行後はマークを解除する (現在バッファは `*ndl-tags*')
+      (ndl-note-tag--clear-all-marks)
       (ndl-note-tag--render-results-buffer tags entries source))))
 
 (defun ndl-note-tag-list-rename-at-point ()
@@ -371,9 +393,11 @@
 (defun ndl-note-tag-insert ()
   "カーソル位置のコンテキストに応じてタグを挿入する。
 
-- 状態A: タグ行なし → 書誌行直後に `::' を挿入
+- 状態A: タグ行なし → 書誌行直後に `::' を挿入し、続けて補完を起動
 - 状態B: 空タグ位置 → 補完でタグを挿入
-- 状態C: タグ行あり・空タグ位置でない → タグ行末尾に新スロットを追加"
+- 状態C: タグ行あり・空タグ位置でない → タグ行末尾に新スロットを追加し、続けて補完を起動
+
+状態A・C では空タグ位置を作った直後に状態Bの補完をそのまま起動する。"
   (interactive)
   (let ((url-pos (ndl-note-tag--find-url-line)))
     (unless url-pos
@@ -385,7 +409,9 @@
              (tag-pos    (cdr positions)))
         (if tag-pos
             (ndl-note-tag--append-empty-slot tag-pos)
-          (ndl-note-tag--insert-empty-tag-line biblio-pos))))))
+          (ndl-note-tag--insert-empty-tag-line biblio-pos))
+        ;; 空タグ位置を作ったので、続けて状態Bの補完を起動する
+        (ndl-note-tag--insert-tag-at-cursor)))))
 
 ;;;###autoload
 (defun ndl-note-tag-list ()
