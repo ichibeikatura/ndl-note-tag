@@ -1,7 +1,7 @@
 ;;; ndl-note-tag.el --- NDLデジタルコレクション研究ノートへのタグ挿入 -*- lexical-binding: t -*-
 
 ;; Author: mck
-;; Version: 0.4.0
+;; Version: 0.5.0
 ;; Package-Requires: ((emacs "27.1"))
 ;; Keywords: convenience, wp
 ;; URL: https://github.com/mck/ndl-note-tag
@@ -18,6 +18,19 @@
 ;;; Code:
 
 (require 'seq)
+
+;;; カスタマイズ
+
+(defgroup ndl-note-tag nil
+  "NDLデジタルコレクション研究ノートへのタグ付与."
+  :group 'convenience
+  :prefix "ndl-note-tag-")
+
+(defcustom ndl-note-tag-list-select-window t
+  "non-nil なら `ndl-note-tag-list' 実行時に `*ndl-tags*' へフォーカスを移す。
+nil の場合はバッファを表示するだけで、フォーカスは元のウィンドウに残す。"
+  :type 'boolean
+  :group 'ndl-note-tag)
 
 ;;; バッファローカル変数
 
@@ -461,7 +474,9 @@
       (setq ndl-note-tag--marked-tags   valid-marks)
       (goto-char (point-min))
       (forward-line 2))
-    (pop-to-buffer buf)))
+    (if ndl-note-tag-list-select-window
+        (pop-to-buffer buf)
+      (display-buffer buf))))
 
 ;;;###autoload
 (defun ndl-note-tag-rename (&optional old-tag)

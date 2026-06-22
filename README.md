@@ -137,6 +137,41 @@ g: 更新  r: リネーム  m: マーク  u: 解除  RET: 絞り込み  q: 閉�
 
 `*ndl-tag-results*` も同様に表示先を制御できます（バッファ名のパターンを `\\`\\*ndl-tag-results\\*\\'` に変えます）。
 
+この `display-buffer-alist` 設定は `use-package` ブロックの `:init` に埋め込むと、設定が一箇所にまとまります（alist への登録は単なるデータ追加なのでパッケージのロードを待つ必要がなく、`:init` が適切です）。
+
+```emacs-lisp
+(use-package ndl-note-tag
+  :ensure (ndl-note-tag
+           :url "https://github.com/ichibeikatura/ndl-note-tag")
+  :defer t
+  :bind ("C-M-]" . ndl-note-tag-insert)
+  :init
+  (add-to-list 'display-buffer-alist
+               '("\\`\\*ndl-tags\\*\\'"
+                 (display-buffer-in-side-window)
+                 (side . left)
+                 (slot . 0)
+                 (window-width . 40)
+                 (preserve-size . (t . nil))
+                 (window-parameters . ((no-delete-other-windows . t))))))
+```
+
+### `ndl-note-tag-list` 実行時にフォーカスを移さない
+
+既定では `ndl-note-tag-list` 実行時に `*ndl-tags*` ウィンドウへフォーカスが移ります。サイドウィンドウに常駐させて元のバッファで編集を続けたい場合などは、`ndl-note-tag-list-select-window` を `nil` にするとバッファを表示するだけでフォーカスは移動しません。
+
+```emacs-lisp
+(setq ndl-note-tag-list-select-window nil)
+```
+
+`use-package` なら `:custom` に書けます。
+
+```emacs-lisp
+(use-package ndl-note-tag
+  ;; ... 上記と同様 ...
+  :custom (ndl-note-tag-list-select-window nil))
+```
+
 ---
 
 ## `*ndl-tag-results*` バッファ
