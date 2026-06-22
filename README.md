@@ -115,6 +115,28 @@ g: 更新  r: リネーム  m: マーク  u: 解除  RET: 絞り込み  q: 閉�
 - `g` (更新): 更新後も存在するタグのマークは維持されます。削除されたタグのマークは破棄されます。
 - `r` (リネーム): マーク済みのタグをリネームした場合、リネーム後のタグにマークが引き継がれます。
 
+### `*ndl-tags*` バッファを左サイドウィンドウに表示する（imenu-list 風）
+
+`*ndl-tags*` は既定では画面下部に表示されます。imenu-list のように画面左へ縦長で固定したい場合は、`display-buffer-alist` に登録します。
+
+```emacs-lisp
+(add-to-list 'display-buffer-alist
+             '("\\`\\*ndl-tags\\*\\'"
+               (display-buffer-in-side-window)
+               (side . left)
+               (slot . 0)
+               (window-width . 40)
+               (preserve-size . (t . nil))
+               (window-parameters . ((no-delete-other-windows . t)))))
+```
+
+- `side` / `slot`: 左サイドウィンドウのスロット0に配置します。
+- `window-width`: 横幅（桁数）。imenu-list の `imenu-list-size 40` に相当します。
+- `preserve-size`: 横幅を固定し、他ウィンドウの操作で潰れないようにします。
+- `no-delete-other-windows`: `C-x 1`（`delete-other-windows`）で消えないようにします。
+
+`*ndl-tag-results*` も同様に表示先を制御できます（バッファ名のパターンを `\\`\\*ndl-tag-results\\*\\'` に変えます）。
+
 ---
 
 ## `*ndl-tag-results*` バッファ
