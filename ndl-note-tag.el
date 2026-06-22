@@ -114,10 +114,26 @@
   (insert "\n::")
   (backward-char 1))
 
+(defun ndl-note-tag--completion-table (tag-counts)
+  "TAG-COUNTS ((TAG . COUNT) ...) から注釈付き補完テーブルを返す。
+各候補の後ろに ` (COUNT)' を注釈表示し、使用回数の多い順を維持する。"
+  (let ((candidates (mapcar #'car tag-counts)))
+    (lambda (string pred action)
+      (if (eq action 'metadata)
+          `(metadata
+            (annotation-function
+             . ,(lambda (cand)
+                  (let ((count (cdr (assoc cand tag-counts))))
+                    (when count (format " (%d)" count)))))
+            (display-sort-function . ,#'identity)
+            (cycle-sort-function . ,#'identity))
+        (complete-with-action action candidates string pred)))))
+
 (defun ndl-note-tag--insert-tag-at-cursor ()
   "カーソルの空タグ位置にタグを補完挿入する。C-g キャンセル時は何もしない。"
-  (let* ((candidates (ndl-note-tag--collect-tags))
-         (input (completing-read "タグ: " candidates nil nil nil nil nil)))
+  (let* ((tag-counts (ndl-note-tag--collect-tags-with-counts))
+         (table (ndl-note-tag--completion-table tag-counts))
+         (input (completing-read "タグ: " table nil nil nil nil nil)))
     (unless (string-empty-p input)
       (insert input)
       (when (eql (char-after) ?:)
