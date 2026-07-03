@@ -10,9 +10,10 @@
 
 ;; NDLデジタルコレクションを元にした研究ノートの書誌行にタグを付与する。
 ;; 提供するコマンド:
-;;   `ndl-note-tag-insert'  タグを挿入
-;;   `ndl-note-tag-list'    タグを使用回数順に一覧表示・マーク・絞り込み
-;;   `ndl-note-tag-rename'  タグを一括置換
+;;   `ndl-note-tag-insert'           タグを挿入
+;;   `ndl-note-tag-list'             タグを使用回数順に一覧表示・マーク・絞り込み
+;;   `ndl-note-tag-rename'           タグを一括置換
+;;   `ndl-note-tag-copy-as-markdown' カーソル位置の書誌を Markdown 引用形式でコピー
 ;; 推奨キーバインド: (keymap-global-set "C-M-]" #'ndl-note-tag-insert)
 
 ;;; Code:
@@ -441,6 +442,19 @@ nil の場合はバッファを表示するだけで、フォーカスは元の�
           (ndl-note-tag--insert-empty-tag-line biblio-pos))
         ;; 空タグ位置を作ったので、続けて状態Bの補完を起動する
         (ndl-note-tag--insert-tag-at-cursor)))))
+
+;;;###autoload
+(defun ndl-note-tag-copy-as-markdown ()
+  "カーソル位置の書誌ブロックを Markdown 引用形式に変換し kill-ring へ入れる。
+`ndl-note-tag--format-entry-as-markdown' と同じ形式で、絞り込みを介さず
+単一ブロックだけを変換する。NDL URL 行が見つからなければ `user-error'。"
+  (interactive)
+  (let ((url-pos (ndl-note-tag--find-url-line)))
+    (unless url-pos
+      (user-error "NDL URL 行が見つかりません"))
+    (let ((markdown (ndl-note-tag--format-entry-as-markdown url-pos)))
+      (kill-new markdown)
+      (message "Markdown 引用形式をコピーしました。"))))
 
 ;;;###autoload
 (defun ndl-note-tag-list ()

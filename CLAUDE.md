@@ -222,6 +222,20 @@ https://...
 23. `*ndl-tag-results*` で `q` → バッファが閉じること
 24. `*ndl-tag-results*` で `mark-whole-buffer` + `kill-ring-save` → Markdown 全体がコピーできること
 
+## フェーズ4: 単一書誌の形式コンバータ
+
+`ndl-note-tag-copy-as-markdown` — カーソル位置の書誌ブロック 1 件を、絞り込みを介さずフェーズ3と同一の Markdown 引用形式へ変換し kill-ring へコピーする。バッファは変更しない。
+
+- `ndl-note-tag--find-url-line` で対象ブロックの URL 行を検出し、`ndl-note-tag--format-entry-as-markdown` を単一 URL 位置に対して呼び、結果を `kill-new` する
+- NDL URL 行が前後に見つからなければ `user-error "NDL URL 行が見つかりません"`
+- 新規内部関数は追加せず、既存関数の再利用のみ
+
+### 動作確認シナリオ (フェーズ4追加分)
+
+25. 書誌ブロック内任意位置で `ndl-note-tag-copy-as-markdown` → kill-ring に引用形式が入り `C-y` で貼り付けられること
+26. 貼り付け結果が本文行 (末尾スペース2個) + 「西暦4桁を除いた書誌行(URL)」であること
+27. NDL URL 行が前後にない位置で実行 → `user-error` になること
+
 ## 未実装 (今後のフェーズ)
 
 - タグ削除コマンド
